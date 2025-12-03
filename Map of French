@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <title>French Grammar Quest</title>
+    <style>
+        body { margin: 0; background: linear-gradient(to bottom, #87CEEB, #98FB98); font-family: Arial; }
+        canvas { border: 2px solid #333; display: block; margin: 0 auto; background: #90EE90; }
+        #ui { position: absolute; top: 10px; left: 10px; color: #333; font-size: 18px; }
+        #input { position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); padding: 10px; font-size: 20px; width: 300px; }
+        #question { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); background: rgba(0,0,0,0.8); color: white; padding: 20px; border-radius: 10px; text-align: center; display: none; }
+    </style>
+</head>
+<body>
+    <canvas id="gameCanvas" width="1200" height="700"></canvas>
+    <div id="ui">
+        <div>XP: <span id="xp">0</span>/100 | Niveau: <span id="level">1</span> | Monde: <span id="world">Village Débutant</span></div>
+        <div>Verbes Maîtrisés: <span id="verbs">0</span>/100</div>
+    </div>
+    <input type="text" id="input" placeholder="Tape la conjugaison correcte!" maxlength="50">
+    <div id="question">
+        <h2 id="prompt"></h2>
+        <p id="options"></p>
+    </div>
+    <script>
+        // French Verbs Data (top 20 + samples from all groups; expand to 100+) [web:1][web:11]
+        const verbs = {
+            group1: { // -er verbs
+                parler: { inf: 'parler', pres: ['parle','parles','parle','parlons','parlez','parlent'], passComp: ['ai parlé','as parlé','a parlé','avons parlé','avez parlé','ont parlé'] },
+                donner: { inf: 'donner', pres: ['donne','donnes','donne','donnons','donnez','donnent'], imparf: ['donnais','donnais','donnait','donnions','donniez','donnaient'] },
+                // Add 50+ more -er
+            },
+            group2: { // -ir issant
+                choisir: { inf: 'choisir', pres: ['choisis','choisis','choisit','choisissons','choisissez','choisissent'], fut: ['choisirai','choisiras','choisira','choisirons','choisirez','choisiront'] },
+                finir: { inf: 'finir', pres: ['finis','finis','finit','finissons','finissez','finissent'] },
+                // Add 20+ more
+            },
+            group3: { // Irregular
+                etre: { inf: 'être', pres: ['suis','es','est','sommes','êtes','sont'], passComp: ['ai été','as été','a été','avons été','avez été','ont été'] },
+                avoir: { inf: 'avoir', pres: ['ai','as','a','avons','avez','ont'] },
+                aller: { inf: 'aller', pres: ['vais','vas','va','allons','allez','vont'] },
+                faire: { inf: 'faire', pres: ['fais','fais','fait','faisons','faites','font'] },
+                // Add venir, voir, pouvoir, etc. from top 100
+            }
+        };
+
+        // Game State
+        let game = {
+            canvas: document.getElementById('gameCanvas'),
+            ctx: null,
+            player: { x: 100, y: 300, vx: 0, vy: 0, xp: 0, level: 1, world: 0, verbsMastered: 0, inBattle: false },
+            keys: {},
+            currentVerb: null,
+            currentTense: null,
+            worlds: ['Village Débutant', 'Paris Rue', 'Provence Champs', 'Versailles', 'Fluency Tour'],
+            verbList: [...Object.keys(verbs.group1), ...Object.keys(verbs.group2), ...Object.keys(verbs.group3)]
+        };
+
+        // Init
+        game.ctx = game.canvas.getContext('2d');
+        document.getElementById('xp').textContent = game.player.xp;
+        document.getElementById('level').textContent = game.player.level;
+        document.getElementById('world').textContent = game.worlds[game.player.world];
+        document.getElementById('verbs').textContent = game.player.verbsMastered;
+
+        // Input Handling
+        document.getElementById('input').addEventListener('keypress', (e) => {
+            if (e.key === 'Enter' && game.player.inBattle) {
+                checkAnswer(e.target.value.trim().toLowerCase());
+                e.target.value = '';
+            }
+        });
+
+        // Keyboard Movement (WASD/Arrows)
+        document.addEventListener('keydown', (e) => { game.keys[e.key.toLowerCase()] = true; });
+        document.addEventListener('keyup', (e) => { game.keys[e.key.toLowerCase()] = false; });
+
+        // Spawn Battle (5% chance per move)
+        function spawnBattle() {
+            if (Math.random() < 0.05) {
+                game.player.inBattle = true;
+                game.currentVerb = game.verbList[Math.floor(Math.random() * game.verbList.length)];
+                game.currentTense = ['pres', 'passComp', 'imparf', 'fut'][Math.floor(Math.random() * 4)];
+                const conj = verbs[ Object.keys(verbs).find(g => verbs[g][game.currentVerb]) ][game.currentTense][2]; // Example: 3ps
+                document.getElementById('prompt').textContent = `Conjugue "${game.currentVerb}" au ${['présent','passé composé','imparfait','futur'][game.currentTense === 'pres' ? 0 : game.currentTense === 'passComp' ? 1 : game.currentTense === 'imparf' ? 2 : 3]} (il/elle)!`;
+                document.getElementById('question').style.display = 'block';
+                document.getElementById('input').focus();
+            }
+        }
+
+        // Check Answer
+        function checkAnswer(answer) {
+            const group = Object.keys(verbs).find(g => verbs[g][game.currentVerb]);
+            const correct = verbs[group][game.currentTense][2]; // Simplify: check 3ps for demo
+            if (answer === correct.toLowerCase()) {
+                game.player.xp += 25;
+                game.player.verbsMastered = Math.min(100, game.player.verbsMastered + 1);
+                if (game.player.xp >= 100) {
+                    game.player.xp = 0;
+                    game.player.level++;
+                    game.player.world = Math.min(4, game.player.world + (game.player.level % 5 === 0 ? 1 : 0));
+                }
+                alert('Correcte! +25 XP! 🏆');
+            } else {
+                alert(`Faux! Correct: ${correct} 😤`);
+            }
+            updateUI();
+            game.player.inBattle = false;
+            document.getElementById('question').style.display = 'none';
+        }
+
+        // Update UI
+        function updateUI() {
+            document.getElementById('xp').textContent = game.player.xp;
+            document.getElementById('level').textContent = game.player.level;
+            document.getElementById('world').textContent = game.worlds[game.player.world];
+            document.getElementById('verbs').textContent = game.player.verbsMastered;
+            localStorage.setItem('frenchQuestSave', JSON.stringify(game.player));
+        }
+
+        // Game Loop
+        function gameLoop() {
+            // Clear
+            game.ctx.clearRect(0, 0, game.canvas.width, game.canvas.height);
+
+            // Player Movement
+            game.player.vx = 0; game.player.vy = 0;
+            if (game.keys['a'] || game.keys['arrowleft']) game.player.vx = -3;
+            if (game.keys['d'] || game.keys['arrowright']) game.player.vx = 3;
+            if (game.keys['w'] || game.keys['arrowup']) game.player.vy = -3;
+            if (game.keys['s'] || game.keys['arrowdown']) game.player.vy = 3;
+
+            if (!game.player.inBattle) {
+                game.player.x = Math.max(0, Math.min(game.canvas.width - 30, game.player.x + game.player.vx));
+                game.player.y = Math.max(0, Math.min(game.canvas.height - 30, game.player.y + game.player.vy));
+                spawnBattle();
+            }
+
+            // Draw World (Simple gradient + buildings)
+            game.ctx.fillStyle = '#228B22'; game.ctx.fillRect(0, 400, 1200, 300); // Ground
+            game.ctx.fillStyle = '#8B4513'; game.ctx.fillRect(200, 350, 100, 50); // Maison
+            game.ctx.fillStyle = '#654321'; game.ctx.fillRect(600, 300, 150, 100); // Château
+
+            // Draw Player (Hero sprite)
+            game.ctx.fillStyle = '#FF69B4'; game.ctx.fillRect(game.player.x, game.player.y, 30, 30); // Player
+            game.ctx.fillStyle = '#FFD700'; game.ctx.font = '20px Arial'; game.ctx.fillText('🎮', game.player.x + 5, game.player.y + 25);
+
+            // XP Bar
+            game.ctx.fillStyle = '#000'; game.ctx.fillRect(10, 10, 200, 20);
+            game.ctx.fillStyle = '#00FF00'; game.ctx.fillRect(10, 10, (game.player.xp / 100) * 200, 20);
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        // Load Save
+        const save = localStorage.getItem('frenchQuestSave');
+        if (save) Object.assign(game.player, JSON.parse(save));
+
+        updateUI();
+        gameLoop();
+    </script>
+</body>
+</html>
